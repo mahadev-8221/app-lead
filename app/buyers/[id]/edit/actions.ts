@@ -13,11 +13,16 @@ export async function updateBuyer(formData: FormData) {
 		throw new Error("Not authenticated");
 	}
 
-	const id = String(formData.get('id') || '');
-	const updatedAt = Number(formData.get('updatedAt') || '0');
-	
+	const id = String(formData.get("id") || "");
+	const updatedAt = Number(formData.get("updatedAt") || "0");
+
 	// Check ownership and concurrency
-	const existing = await db.select().from(buyers).where(eq(buyers.id, id)).then(r => r[0]);
+	const existing = await db
+		.select()
+		.from(buyers)
+		.where(eq(buyers.id, id))
+		.then((r) => r[0]);
+
 	if (!existing || existing.ownerId !== user.id) {
 		throw new Error("Not found or not owned by you");
 	}
@@ -32,28 +37,33 @@ export async function updateBuyer(formData: FormData) {
 	};
 	const parseTags = (v: FormDataEntryValue | null) => {
 		if (!v) return undefined;
-		const arr = String(v).split(',').map(s => s.trim()).filter(Boolean);
+		const arr = String(v)
+			.split(",")
+			.map((s) => s.trim())
+			.filter(Boolean);
 		return arr.length ? arr : undefined;
 	};
 
 	const raw = {
-		fullName: String(formData.get('fullName') || ''),
-		email: String(formData.get('email') || ''),
-		phone: String(formData.get('phone') || ''),
-		city: String(formData.get('city') || ''),
-		propertyType: String(formData.get('propertyType') || ''),
+		fullName: String(formData.get("fullName") || ""),
+		email: String(formData.get("email") || ""),
+		phone: String(formData.get("phone") || ""),
+		city: String(formData.get("city") || ""),
+		propertyType: String(formData.get("propertyType") || ""),
 		bhk: (() => {
-			const bhkValue = formData.get('bhk');
-			return bhkValue && String(bhkValue).trim() !== '' ? String(bhkValue) : undefined;
+			const bhkValue = formData.get("bhk");
+			return bhkValue && String(bhkValue).trim() !== ""
+				? String(bhkValue)
+				: undefined;
 		})(),
-		purpose: String(formData.get('purpose') || ''),
-		budgetMin: parseNum(formData.get('budgetMin')),
-		budgetMax: parseNum(formData.get('budgetMax')),
-		timeline: String(formData.get('timeline') || ''),
-		source: String(formData.get('source') || ''),
-		status: String(formData.get('status') || 'New'),
-		notes: String(formData.get('notes') || ''),
-		tags: parseTags(formData.get('tags'))
+		purpose: String(formData.get("purpose") || ""),
+		budgetMin: parseNum(formData.get("budgetMin")),
+		budgetMax: parseNum(formData.get("budgetMax")),
+		timeline: String(formData.get("timeline") || ""),
+		source: String(formData.get("source") || ""),
+		status: String(formData.get("status") || "New"),
+		notes: String(formData.get("notes") || ""),
+		tags: parseTags(formData.get("tags")),
 	};
 
 	const parsed = BuyerUpdateSchema.safeParse(raw);
@@ -67,39 +77,43 @@ export async function updateBuyer(formData: FormData) {
 	// Calculate diff
 	const diff: Record<string, any> = {};
 	for (const [key, value] of Object.entries(data)) {
-		if (key === 'updatedAt') continue;
+		if (key === "updatedAt") continue;
 		const oldValue = existing[key as keyof typeof existing];
 		if (oldValue !== value) {
 			diff[key] = { from: oldValue, to: value };
 		}
 	}
 
-	await db.transaction((tx) => {
-		tx.update(buyers).set({
-			fullName: data.fullName,
-			email: data.email,
-			phone: data.phone,
-			city: data.city,
-			propertyType: data.propertyType,
-			bhk: data.bhk,
-			purpose: data.purpose,
-			budgetMin: data.budgetMin,
-			budgetMax: data.budgetMax,
-			timeline: data.timeline,
-			source: data.source,
-			status: data.status,
-			notes: data.notes,
-			tags: data.tags ? JSON.stringify(data.tags) : undefined,
-			updatedAt: now
-		}).where(eq(buyers.id, id));
+	// ✅ FIXED: async transaction
+	await db.transaction(async (tx) => {
+		await tx
+			.update(buyers)
+			.set({
+				fullName: data.fullName,
+				email: data.email,
+				phone: data.phone,
+				city: data.city,
+				propertyType: data.propertyType,
+				bhk: data.bhk,
+				purpose: data.purpose,
+				budgetMin: data.budgetMin,
+				budgetMax: data.budgetMax,
+				timeline: data.timeline,
+				source: data.source,
+				status: data.status,
+				notes: data.notes,
+				tags: data.tags ? JSON.stringify(data.tags) : undefined,
+				updatedAt: now,
+			})
+			.where(eq(buyers.id, id));
 
 		if (Object.keys(diff).length > 0) {
-			tx.insert(buyerHistory).values({
+			await tx.insert(buyerHistory).values({
 				id: randomUUID(),
 				buyerId: id,
 				changedBy: user.id,
 				changedAt: now,
-				diff: JSON.stringify(diff)
+				diff: JSON.stringify(diff),
 			});
 		}
 	});
@@ -110,24 +124,29 @@ export async function updateBuyer(formData: FormData) {
 export async function deleteBuyer(formData: FormData) {
 	const user = await getCurrentUser();
 	if (!user) {
-		redirect('/login');
+		redirect("/login");
 	}
 
-	const id = String(formData.get('id') || '');
-	
+	const id = String(formData.get("id") || "");
+
 	// Check ownership
-	const existing = await db.select().from(buyers).where(eq(buyers.id, id)).then(r => r[0]);
+	const existing = await db
+		.select()
+		.from(buyers)
+		.where(eq(buyers.id, id))
+		.then((r) => r[0]);
+
 	if (!existing || existing.ownerId !== user!.id) {
-		redirect('/buyers?error=not-owned');
+		redirect("/buyers?error=not-owned");
 	}
 
-	await db.transaction((tx) => {
+	// ✅ FIXED: async transaction
+	await db.transaction(async (tx) => {
 		// Delete buyer history first
-		tx.delete(buyerHistory).where(eq(buyerHistory.buyerId, id));
+		await tx.delete(buyerHistory).where(eq(buyerHistory.buyerId, id));
 		// Delete buyer
-		tx.delete(buyers).where(eq(buyers.id, id));
+		await tx.delete(buyers).where(eq(buyers.id, id));
 	});
 
-	redirect('/buyers');
+	redirect("/buyers");
 }
-
