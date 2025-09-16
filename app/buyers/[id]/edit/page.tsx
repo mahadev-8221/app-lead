@@ -58,7 +58,7 @@ export default async function EditBuyerPage({ params }: { params: { id: string }
 				<label>Timeline<select name="timeline" required defaultValue={buyer.timeline}>
 					<option>0-3m</option>
 					<option>3-6m</option>
-					<option>>6m</option>
+					<option>6m</option>
 					<option>Exploring</option>
 				</select></label>
 				<label>Source<select name="source" required defaultValue={buyer.source}>
@@ -84,6 +84,7 @@ export default async function EditBuyerPage({ params }: { params: { id: string }
 		</div>
 	);
 }
+
 
 
 
